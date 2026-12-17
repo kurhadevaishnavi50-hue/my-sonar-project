@@ -49,7 +49,7 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
           vuln-type: 'os,library'
-          severity: 'CRITICAL'          
+          severity: 'CRITICAL'
 
       - name: Authenticate to DockerHub Secure Registry
         uses: docker/login-action@v3
@@ -57,64 +57,6 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Push Compliant Secure Image to DockerHub
+      - name: Push Secure Image to DockerHub
         run: |
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/my-sonar-project:latest
-
-  # ==========================================
-  # STAGE 3: CONTINUOUS DEPLOYMENT & MONITORING SETUP
-  # ==========================================
-  deploy-to-kubernetes:
-    name: Continuous Deployment (CD to K8s)
-    needs: container-security
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Deployment Manifests
-        uses: actions/checkout@v4
-
-      - name: Set up Kubeconfig Authorization Gateway
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_DATA }}" > ~/.kube/config
-          chmod 600 ~/.kube/config
-
-      - name: Inject Configuration Variables & Apply Manifests
-        run: |
-          # Dynamic placeholder processing
-          sed -i 's/DOCKERHUB_USERNAME/${{ secrets.DOCKERHUB_USERNAME }}/g' k8s/deployment.yaml
-          
-          # Core Application Deployment
-          kubectl apply -f k8s/deployment.yaml --insecure-skip-tls-verify
-          kubectl apply -f k8s/service.yaml --insecure-skip-tls-verify
-          
-          # 🆕 Automated Real-Time Monitoring Infrastructure Rollout
-          kubectl apply -f k8s/monitoring/prometheus.yaml --insecure-skip-tls-verify
-          kubectl apply -f k8s/monitoring/grafana.yaml --insecure-skip-tls-verify
-
-      - name: Verify Live Rolling Update Status
-        run: |
-          kubectl rollout status deployment/devsecops-app-deployment --timeout=120s --insecure-skip-tls-verify
-
-  # ==========================================
-  # STAGE 4: DYNAMIC APPLICATION SECURITY TESTING (DAST)
-  # ==========================================
-  dast-zap-scan:
-    name: OWASP ZAP DAST Live Penetration Scan
-    needs: deploy-to-kubernetes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-    steps:
-      - name: Execute OWASP ZAP Baseline Scan
-        uses: zaproxy/action-baseline@v0.14.0
-        with:
-          target: 'http://52.91.56.8:30080'
-          token: ${{ secrets.GITHUB_TOKEN }}
-          fail_action: false
-
-      - name: Upload ZAP Security HTML Report
-        uses: actions/upload-artifact@v4
-        with:
-          name: owasp-zap-dast-report
-          path: report_html.html
